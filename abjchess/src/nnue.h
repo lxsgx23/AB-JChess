@@ -121,6 +121,10 @@ void make_dirty(const Position& pos, Move m, Dirty& d);  // m carries the reveal
 // Incremental update; not valid when d.refresh >= 0 (refresh from the new position instead).
 void update(const Accumulator& prev, Accumulator& next, const Dirty& d, unsigned mask = NET_ALL);
 Value evaluate(const Accumulator& acc, Color stm);
+Value evaluate_raw(const Accumulator& acc, Color stm);
+Value evaluate_small_raw(const Accumulator& acc, Color stm);
+Value evaluate_hsm_raw(const Accumulator& acc, Color stm);
+Value apply_damping(Value value, int noCapture);
 Value evaluate(const Position& pos);  // full refresh; for tools and the root
 
 }  // namespace jq::nnue

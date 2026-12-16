@@ -25,6 +25,6 @@ done
 wait
 DEFS=""
 [ -n "$ENTRY" ] && DEFS="-Wl,--defsym=main=abj_main_$ID"
-( cd "$B" && nice -n 19 $CXX $COMMON $TF $LTO $PG "$@" $LTOSAVE $LINK $OBJS -o "$B/abjchess" $DEFS )
+( cd "$B" && nice -n 19 $CXX $COMMON $TF $LTO $PG "$@" $LTOSAVE $EXTRA_LDFLAGS $LINK $OBJS -o "$B/abjchess" $DEFS )
 if [ -f "$B/abjchess.exe" ]; then cp "$B/abjchess.exe" "$OUT/abjchess-$TIER.exe"; else cp "$B/abjchess" "$OUT/abjchess-$TIER"; fi
 ls -l "$OUT"/abjchess-$TIER*

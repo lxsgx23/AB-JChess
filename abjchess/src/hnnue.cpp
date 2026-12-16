@@ -561,7 +561,7 @@ void update(const Acc& prev, Acc& next, const Delta& d) {
     next.m.material = int16_t(prev.m.material + d.m.material);
 }
 
-int runtime_value(const Acc& acc, Color stm, int* psqtRaw, int* positionalRaw) {
+static int runtime_value_impl(const Acc& acc, Color stm, bool damp, int* psqtRaw, int* positionalRaw) {
     const Meta& m = acc.m;
     const int b = std::min((m.pieces - 1) / 4, 7) + (m.dark > 0 ? 8 : 0);
     alignas(64) uint8_t x[MAX_W];
@@ -603,14 +603,29 @@ int runtime_value(const Acc& acc, Color stm, int* psqtRaw, int* positionalRaw) {
     const int nn = (psqt + positional) / 16;
     const int materialScale = 935 + m.material * 93 / 5116;
     int value = (nn * materialScale) / 1024;
-    value = value * (218 - std::min<int>(m.noCapture, 120)) / 176;
+    if (damp) value = value * (218 - std::min<int>(m.noCapture, 120)) / 176;
     return std::clamp(value, -29507, 29507);
+}
+
+int runtime_value(const Acc& acc, Color stm, int* psqtRaw, int* positionalRaw) {
+    return runtime_value_impl(acc, stm, true, psqtRaw, positionalRaw);
 }
 
 Value evaluate(const Acc& acc, Color stm) {
     const int64_t v = int64_t(runtime_value(acc, stm)) * g_scale;
     const int64_t s = v >= 0 ? (v + 500) / 1000 : -((-v + 500) / 1000);
     return Value(std::clamp<int64_t>(s, -(VALUE_KNOWN_WIN - 1), VALUE_KNOWN_WIN - 1));
+}
+
+Value evaluate_raw(const Acc& acc, Color stm) {
+    const int64_t v = int64_t(runtime_value_impl(acc, stm, false, nullptr, nullptr)) * g_scale;
+    const int64_t s = v >= 0 ? (v + 500) / 1000 : -((-v + 500) / 1000);
+    return Value(std::clamp<int64_t>(s, -(VALUE_KNOWN_WIN - 1), VALUE_KNOWN_WIN - 1));
+}
+
+Value apply_damping(Value value, int noCapture) {
+    const int factor = 218 - std::min(noCapture, 120);
+    return Value(std::clamp(value * factor / 176, -(VALUE_KNOWN_WIN - 1), VALUE_KNOWN_WIN - 1));
 }
 
 }  // namespace jq::hnn

@@ -49,7 +49,7 @@ extern "C" __declspec(dllimport) int __stdcall WideCharToMultiByte(unsigned int,
 #endif
 // Default evaluation net: a separate (losslessly compressed) file next to the engine, no net inside the binary.
 #ifndef ABJ_NET_FILE
-#define ABJ_NET_FILE "abjchess-20261127.nnue"
+#define ABJ_NET_FILE "abjchess-20261215.nnue"
 #endif
 #ifndef ABJ_TIER_NAME
 #define ABJ_TIER_NAME "native"
@@ -164,6 +164,7 @@ struct Engine {
     Thread thread;
     std::string evalFile;
     std::string netType = "auto";  // isa: NetType override (auto / small / big)
+    bool ponderEnabled = false;
 
     // Kind of the active evaluation net, auto-detected by the loader from the file magic / layout / JQT1 trailer:
     // "big" = HNN net with JQT1 threat features, "small" = HNN net without threats (embedded default),
@@ -237,10 +238,11 @@ struct Engine {
     }
 
     void cmd_uci() {
-        out("id name AB JChess 2");
+        out("id name AB JChess 2.1");
         out("id author Huorongrong,Laoxu(Kouza)");
         out("option name Hash type spin default 64 min 1 max 16384");
         out("option name Threads type spin default 1 min 1 max 256");
+        out("option name Ponder type check default false");
         out(std::string("option name EvalFile type string default ") + ABJ_NET_FILE);
         out("option name Clear Hash type button");
         out("option name ChaseRule type combo default default var none var default var skyrule");
@@ -269,6 +271,12 @@ struct Engine {
         try {
             if (option == "hash") searcher.resize_hash(std::size_t(std::clamp(std::stoi(value), 1, 16384)));
             else if (option == "threads") searcher.set_threads(std::clamp(std::stoi(value), 1, 256));
+            else if (option == "ponder") {
+                const std::string setting = lower_ascii(value);
+                if (setting == "true" || setting == "1") ponderEnabled = true;
+                else if (setting == "false" || setting == "0") ponderEnabled = false;
+                else throw std::invalid_argument("expected true or false");
+            }
             else if (option == "clear hash") searcher.clear();
             else if (option == "chasingrule" || option == "chaserule") {
                 const std::string rule = lower_ascii(value);
@@ -396,6 +404,7 @@ struct Engine {
                 while (is >> tok) searchMoveTokens.push_back(tok);
             }
         }
+        if (lim.ponder && !ponderEnabled) lim.ponder = false;
         wait();
         Position root = pos;
         if (perftDepth > 0) {

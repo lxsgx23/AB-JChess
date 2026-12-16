@@ -114,5 +114,7 @@ void make_delta(const Position& pos, Move m, Delta& d);
 void update(const Acc& prev, Acc& next, const Delta& d);
 int runtime_value(const Acc& acc, Color stm, int* psqtRaw = nullptr, int* positionalRaw = nullptr);
 Value evaluate(const Acc& acc, Color stm);
+Value evaluate_raw(const Acc& acc, Color stm);
+Value apply_damping(Value value, int noCapture);
 
 }  // namespace jq::hnn

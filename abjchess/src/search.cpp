@@ -52,18 +52,18 @@ namespace {
 
 // ---- tunables ----------------------------------------------------------------------------
 int P_ChanceK = 430;     // logistic scale used to average chance outcomes in expected-score space
-int P_RfpMargin = 90;
-int P_RfpDepth = 7;
+int P_RfpMargin = 94;
+int P_RfpDepth = 5;
 int P_NullBase = 3;
-int P_NullDiv = 200;
-int P_FutBase = 100;
-int P_FutMul = 120;
-int P_LmpBase = 3;
+int P_NullDiv = 179;
+int P_FutBase = 99;
+int P_FutMul = 116;
+int P_LmpBase = 2;
 int P_LmrBase = 50;      // /100
-int P_LmrDiv = 220;      // /100
-int P_AspDelta = 30;
+int P_LmrDiv = 241;      // /100
+int P_AspDelta = 31;
 int P_QsDarkPly = 4;     // deepest quiescence ply at which face-down movers may capture
-int P_HistDiv = 8192;
+int P_HistDiv = 7292;
 int P_DeltaMargin = 200;
 int P_BadCapMargin = 50;
 int P_ChanceMode = 1;        // 0 = exact Star1 windows, 1 = parent-window probes averaged
@@ -75,9 +75,9 @@ int P_ChanceRed = 0;          // depth reduction for the non-representative outc
 int P_SeDepth = 0;            // singular extension of the TT move from this depth (0 = off)
 int P_SeMargin = 16;          // singular beta = ttValue - SeMargin * depth / 8
 int P_HistPrune = 0;          // prune late quiets at depth <= 3 with history < -HistPrune * depth (0 = off)
-int P_NullDepthDiv = 4;       // null-move reduction grows by depth / NullDepthDiv
+int P_NullDepthDiv = 3;       // null-move reduction grows by depth / NullDepthDiv
 int P_PruneDepth = 6;         // move-count / futility pruning of quiets up to this depth
-int P_RazorDepth = 3;         // razoring: drop to quiescence when abs(alpha) < 2000 and eval + RazorMargin * depth <= alpha
+int P_RazorDepth = 0;         // razoring: drop to quiescence when abs(alpha) < 2000 and eval + RazorMargin * depth <= alpha
 int P_RazorMargin = 511;
 int P_SmpSkip = 1;            // helper depth skipping: 0 = none, 1 = skip (d + id) % 3 == 0, 2 = skip blocks by thread
 int P_SmpDefer = 0;           // ABDADA-style deferral of moves other threads are searching, at depth >= SmpDefer (0 = off)
@@ -148,10 +148,10 @@ int P_ChanceFutPre = 20;      // ChanceFut is tried only when the node's static 
 int P_ChanceNW = 1;           // CV / mix at a null-window node: 1 = full-depth identity searched with a null window at the decision threshold
 int P_ChanceMixTT = 1;        // ChanceMix probes: 1 = an exact TT entry of sufficient depth replaces the probe search
 int P_ChanceMixTop = 1;       // ChanceMix: number of identities (most numerous first) searched at full depth
-int P_ChanceMixSkip = 0;      // ChanceMix with ChanceMixRho 0: 1 = no probe for the full-depth identity (its probe value cancels)
+int P_ChanceMixSkip = 1;      // ChanceMix with ChanceMixRho 0: 1 = no probe for the full-depth identity (its probe value cancels)
 int P_ChanceMixProbe = 1;     // ChanceMix probes: 1 = searched as PV nodes, 0 = with the node's own PV flag
 int P_ChanceMixDiv = 0;       // probes at depth - ChanceMix - depth / ChanceMixDiv (0 = no depth term)
-int P_ChanceMixPvR = 0;       // open-window (PV) mix nodes: probes at depth - ChanceMixPvR instead (0 = ChanceMix)
+int P_ChanceMixPvR = 3;       // open-window (PV) mix nodes: probes at depth - ChanceMixPvR instead (0 = ChanceMix)
 int P_ChanceMixLow = 0;       // ChanceMix probes: identities below this probability (%) are probed ChanceMixLowR plies
                               // shallower (0 = off; never the full-depth identities)
 int P_ChanceMixLowR = 1;      // ChanceMixLow reduction in plies (clamped at depth 0 = quiescence; 99 = always quiescence)
@@ -461,7 +461,7 @@ struct Worker {
         }
     }
     bool useHsm = false;
-    Value eval_at(int ply) {
+    Value eval_at(int ply, bool raw = false) {
         if (!useNN) return classical_eval(pos);
         if (useHsm) {
             bool sm = inSmallProbe;
@@ -475,7 +475,10 @@ struct Worker {
                 case 6: {
                     ensure_acc(ply, nnue::NET_SMALL);
                     const Value v = nnue::evaluate_hsm(acc[ply], pos.stm);
-                    if (std::abs(int(v)) > P_DualThr) { ++g_dualEv[1]; return v; }
+                    if (std::abs(int(v)) > P_DualThr) {
+                        ++g_dualEv[1];
+                        return raw ? nnue::evaluate_hsm_raw(acc[ply], pos.stm) : v;
+                    }
                     ++g_dualEv[2];
                     break;
                 }
@@ -486,15 +489,17 @@ struct Worker {
                 static thread_local nnue::Accumulator chk;
                 nnue::refresh(pos, chk, nnue::NET_ALL);
                 ensure_acc(ply, sm ? nnue::NET_SMALL : nnue::NET_MAIN);
-                const Value a = sm ? nnue::evaluate_hsm(acc[ply], pos.stm) : nnue::evaluate(acc[ply], pos.stm);
-                const Value b = sm ? nnue::evaluate_hsm(chk, pos.stm) : nnue::evaluate(chk, pos.stm);
+                const Value a = sm ? (raw ? nnue::evaluate_hsm_raw(acc[ply], pos.stm) : nnue::evaluate_hsm(acc[ply], pos.stm))
+                                   : (raw ? nnue::evaluate_raw(acc[ply], pos.stm) : nnue::evaluate(acc[ply], pos.stm));
+                const Value b = sm ? (raw ? nnue::evaluate_hsm_raw(chk, pos.stm) : nnue::evaluate_hsm(chk, pos.stm))
+                                   : (raw ? nnue::evaluate_raw(chk, pos.stm) : nnue::evaluate(chk, pos.stm));
                 if (a != b) { std::fprintf(stderr, "DUAL mismatch (%s) %d vs %d\n", sm ? "small" : "big", int(a), int(b)); std::abort(); }
             }
 #endif
             ++g_dualEv[sm ? 1 : 0];
-            if (sm) { ensure_acc(ply, nnue::NET_SMALL); return nnue::evaluate_hsm(acc[ply], pos.stm); }
+            if (sm) { ensure_acc(ply, nnue::NET_SMALL); return raw ? nnue::evaluate_hsm_raw(acc[ply], pos.stm) : nnue::evaluate_hsm(acc[ply], pos.stm); }
             ensure_acc(ply, nnue::NET_MAIN);
-            return nnue::evaluate(acc[ply], pos.stm);
+            return raw ? nnue::evaluate_raw(acc[ply], pos.stm) : nnue::evaluate(acc[ply], pos.stm);
         }
         if (inSmallProbe) ensure_acc(ply, nnue::NET_SMALL);
         else {
@@ -506,11 +511,13 @@ struct Worker {
             static thread_local nnue::Accumulator chk;
             nnue::refresh(pos, chk);
             if (accOk[ply] & nnue::NET_MAIN) {
-                const Value a = nnue::evaluate(acc[ply], pos.stm), b = nnue::evaluate(chk, pos.stm);
+                const Value a = raw ? nnue::evaluate_raw(acc[ply], pos.stm) : nnue::evaluate(acc[ply], pos.stm);
+                const Value b = raw ? nnue::evaluate_raw(chk, pos.stm) : nnue::evaluate(chk, pos.stm);
                 if (a != b) { std::fprintf(stderr, "NNUE mismatch (main) %d vs %d\n", int(a), int(b)); std::abort(); }
             }
             if ((accOk[ply] & nnue::NET_SMALL) && nnue::dual()) {
-                const Value a = nnue::evaluate_small(acc[ply], pos.stm), b = nnue::evaluate_small(chk, pos.stm);
+                const Value a = raw ? nnue::evaluate_small_raw(acc[ply], pos.stm) : nnue::evaluate_small(acc[ply], pos.stm);
+                const Value b = raw ? nnue::evaluate_small_raw(chk, pos.stm) : nnue::evaluate_small(chk, pos.stm);
                 if (a != b) { std::fprintf(stderr, "NNUE mismatch (small) %d vs %d\n", int(a), int(b)); std::abort(); }
             }
         }
@@ -532,7 +539,8 @@ struct Worker {
         if (inSmallProbe) ++g_st.evSmall; else { ++g_st.evBig; }
         if (mixProbeDepth > 0) ++g_st.evProbe;
 #endif
-        return inSmallProbe ? nnue::evaluate_small(acc[ply], pos.stm) : nnue::evaluate(acc[ply], pos.stm);
+        return inSmallProbe ? (raw ? nnue::evaluate_small_raw(acc[ply], pos.stm) : nnue::evaluate_small(acc[ply], pos.stm))
+                            : (raw ? nnue::evaluate_raw(acc[ply], pos.stm) : nnue::evaluate(acc[ply], pos.stm));
     }
 
     void clear() {
@@ -1037,15 +1045,6 @@ Value Worker::qsearch(Value alpha, Value beta, int ply, int qply) {
     if (ply > selDepth) selDepth = ply;
     if (ply >= MAX_PLY) return eval_at(ply);
     const bool inCheck = p.checkHist.back() != 0;
-    // The only quiet moves of quiescence are check evasions, so a cycle inside it is one of mutual checks (a cannon
-    // and its screen trading discovered checks with a cannon on the next file, say). Without this test such a cycle
-    // ran on to MAX_PLY.
-    if (inCheck && qply > 0) {
-        const int rs = p.repetition_status();
-        if (rs == 1) return VALUE_DRAW;
-        if (rs == 2) return VALUE_KNOWN_WIN;
-        if (rs == 3) return -VALUE_KNOWN_WIN;
-    }
     const Color us = p.stm;
     bool ttHit = false;
             TTSlot* tte = nullptr;
@@ -1062,8 +1061,9 @@ Value Worker::qsearch(Value alpha, Value beta, int ply, int qply) {
     const Value oldAlpha = alpha;
     Value bestValue = -VALUE_INFINITE, standPat = VALUE_NONE, rawStand = VALUE_NONE;
     if (!inCheck) {
-        rawStand = ttHit && ttd.eval != VALUE_NONE ? Value(ttd.eval) : eval_at(ply);
-        standPat = corrected(rawStand);
+        rawStand = ttHit && ttd.eval != VALUE_NONE ? Value(ttd.eval) : eval_at(ply, true);
+        const Value nodeEval = useNN ? nnue::apply_damping(rawStand, p.noCapture) : rawStand;
+        standPat = corrected(nodeEval);
         if (standPat >= beta) {
             if (P_QsTT && !ttHit) TT.store(tte, tkey(), value_to_tt(standPat, ply), BOUND_LOWER, 0, MOVE_NONE, rawStand);
             return standPat;
@@ -1096,20 +1096,15 @@ Value Worker::qsearch(Value alpha, Value beta, int ply, int qply) {
         if (!p.legal(m)) continue;
         if (g_chaseRule == CHASE_RULE_SKYRULE && p.skyrule_forbids_legal_move(m)) continue;
         ++legalCount;
-        if (!inCheck) {
-            const int vv = piece_value(to_sq(m));
-            if (standPat + vv + P_DeltaMargin <= alpha) continue;
 #else
-        // out of check legalCount is unused, so the delta test may come before the legality test (and
-        // before the SkyRule filter, which needs a legal move and only drops moves: same set of searched moves)
-        if (!inCheck && standPat + piece_value(to_sq(m)) + P_DeltaMargin <= alpha) continue;
         if (!p.legal(m, lc)) continue;
         if (g_chaseRule == CHASE_RULE_SKYRULE && p.skyrule_forbids_legal_move(m)) continue;
         ++legalCount;
-        if (!inCheck) {
-            const int vv = piece_value(to_sq(m));
 #endif
+        if (!inCheck) {
             if (!p.is_dark_move(m)) TT.prefetch(p.key_after(m) ^ ttSalt);  // ahead of the exchange evaluation
+            const int vv = piece_value(to_sq(m));
+            if (standPat + vv + P_DeltaMargin <= alpha) continue;
             const int av = piece_value(from_sq(m));
             if (P_QsSee ? !see_ge(m, -P_QsSeeMargin) : (av > vv + P_BadCapMargin && p.attacked(~us, to_sq(m)))) continue;
             if (p.is_dark_move(m) && qply >= P_QsDarkPly) continue;
@@ -1173,11 +1168,12 @@ Value Worker::search(Value alpha, Value beta, int depth, int ply, bool pvNode, b
         return ttValue;
     }
 
-    Value eval = VALUE_NONE, rawEval = VALUE_NONE;
+    Value eval = VALUE_NONE, rawEval = VALUE_NONE, dampedEval = VALUE_NONE;
     staticEv[ply] = VALUE_NONE;
     if (!inCheck) {
-        rawEval = ttHit && ttd.eval != VALUE_NONE ? Value(ttd.eval) : eval_at(ply);
-        eval = corrected(rawEval);
+        rawEval = ttHit && ttd.eval != VALUE_NONE ? Value(ttd.eval) : eval_at(ply, true);
+        dampedEval = useNN ? nnue::apply_damping(rawEval, p.noCapture) : rawEval;
+        eval = corrected(dampedEval);
         staticEv[ply] = eval;
         if (ttValue != VALUE_NONE && std::abs(ttValue) < VALUE_KNOWN_WIN &&
             (ttBound & (ttValue > eval ? BOUND_LOWER : BOUND_UPPER)))
@@ -1454,7 +1450,7 @@ Value Worker::search(Value alpha, Value beta, int depth, int ply, bool pvNode, b
     if (P_CorrHist && !inCheck && !excl && rawEval != VALUE_NONE && std::abs(bestValue) < VALUE_KNOWN_WIN &&
         !(best != MOVE_NONE && p.board[to_sq(best)] != NO_PIECE) &&
         ((bestValue < staticEv[ply] && bestValue < beta) || (bestValue > staticEv[ply] && best != MOVE_NONE)))
-        update_corr(rawEval, bestValue, depth);
+        update_corr(dampedEval, bestValue, depth);
     if (!excl) TT.store(tte, tkey(), value_to_tt(bestValue, ply), b, depth, best, rawEval);
     return bestValue;
 }

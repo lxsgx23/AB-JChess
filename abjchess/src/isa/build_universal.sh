@@ -47,6 +47,6 @@ for t in ${TIERS:-$ALL}; do
 done
 $CXX -std=c++20 -O2 $DFLAGS -c "$HERE/isa/$DISP" -o "$OUT/dispatch.o"
 LDX=""; [ "${PLAT%-llvm}" = windows ] && LDX="-Wl,--allow-multiple-definition"
-$CXX -static -pthread $LDX "$OUT/dispatch.o" $OBJS -o "$EXE"
+$CXX -static -pthread $LDX $EXTRA_LDFLAGS "$OUT/dispatch.o" $OBJS -o "$EXE"
 $STRIP "$EXE"
 ls -l "$EXE"

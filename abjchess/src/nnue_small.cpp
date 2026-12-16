@@ -97,6 +97,11 @@ Value evaluate_small(const Accumulator& acc, Color stm) {
     const int s = v * g_smallScale / 1000;
     return Value(std::clamp(s, -int(VALUE_KNOWN_WIN - 1), int(VALUE_KNOWN_WIN - 1)));
 }
+Value evaluate_small_raw(const Accumulator& acc, Color stm) {
+    const int v = int(hnn::evaluate_raw(acc.hnn, stm));
+    const int s = v * g_smallScale / 1000;
+    return Value(std::clamp(s, -int(VALUE_KNOWN_WIN - 1), int(VALUE_KNOWN_WIN - 1)));
+}
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 void set_flush_denormals() { _mm_setcsr(_mm_getcsr() | 0x8040); }  // FTZ | DAZ for this thread
 #elif defined(__aarch64__)
@@ -123,6 +128,7 @@ void unload_hsm() {}
 bool hsm_loaded() { return false; }
 void set_dual_skip(int, int, int, int) {}
 Value evaluate_hsm(const Accumulator& acc, Color stm) { return hnn::evaluate(acc.hnn, stm); }  // never called (no dual mode)
+Value evaluate_hsm_raw(const Accumulator& acc, Color stm) { return hnn::evaluate_raw(acc.hnn, stm); }  // never called (no dual mode)
 int simple_material(const Position& pos) {
     int v[2] = {0, 0};
     for (int c = 0; c < 2; ++c)
@@ -146,6 +152,8 @@ void update(const Accumulator& prev, Accumulator& next, const Dirty& d, unsigned
     if (g_loaded && (mask & NET_MAIN)) hnn::update(prev.hnn, next.hnn, d.hd);
 }
 Value evaluate(const Accumulator& acc, Color stm) { return hnn::evaluate(acc.hnn, stm); }
+Value evaluate_raw(const Accumulator& acc, Color stm) { return hnn::evaluate_raw(acc.hnn, stm); }
+Value apply_damping(Value value, int noCapture) { return g_loaded ? hnn::apply_damping(value, noCapture) : value; }
 Value evaluate(const Position& pos) {
     static thread_local Accumulator acc;
     refresh(pos, acc);
